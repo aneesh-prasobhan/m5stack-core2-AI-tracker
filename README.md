@@ -41,12 +41,20 @@ pio run -t upload
 
 ## Getting your Claude token
 
-1. Go to [claude.ai/settings/developer](https://claude.ai/settings/developer)
-2. Create or copy an OAuth access token (starts with `sk-ant-oat01-`)
-3. Put it in `include/secrets.h` as `SECRET_CLAUDE_TOKEN`
-4. Flash
+The firmware needs an OAuth access token (`sk-ant-oat01-...`). If you use Claude
+Code, you already have one — it is stored after `claude login`:
 
-> The token expires in about 8 hours. When the display shows `auth_failed`, re-flash with a fresh token.
+```bash
+jq -r .claudeAiOauth.accessToken ~/.claude/.credentials.json
+```
+
+Copy that into `include/secrets.h` as `SECRET_CLAUDE_TOKEN`, then `pio run -t upload`.
+
+> An API key (`sk-ant-api03-...`) will **not** work. Subscription usage is only
+> reported for OAuth tokens.
+
+> Access tokens last about 8 hours. When the display shows `auth_failed`, re-run
+> the command above and re-flash.
 
 ## Setting up Kimi
 
