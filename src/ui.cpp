@@ -159,6 +159,31 @@ void uiUnflashSyncButton(ActiveTab activeTab) {
     drawFooterButton(BTN_B_X, "SYNC", false, COL_TEXT, false);
 }
 
+// ── First-run setup screen (no WiFi configured anywhere) ───
+void uiSetupScreen() {
+    M5.Lcd.fillScreen(COL_BG);
+
+    M5.Lcd.setTextDatum(MC_DATUM);
+    M5.Lcd.setTextSize(2);
+    M5.Lcd.setTextColor(COL_CLAUDE, COL_BG);
+    M5.Lcd.drawString("First-time setup", SCREEN_W / 2, 40);
+
+    M5.Lcd.setTextSize(1);
+    M5.Lcd.setTextColor(COL_DIM, COL_BG);
+    M5.Lcd.drawString("No WiFi configured yet.", SCREEN_W / 2, 78);
+    M5.Lcd.drawString("Keep this device plugged in via USB", SCREEN_W / 2, 96);
+    M5.Lcd.drawString("and run on your PC:", SCREEN_W / 2, 112);
+
+    M5.Lcd.setTextSize(2);
+    M5.Lcd.setTextColor(COL_WARN, COL_BG);
+    M5.Lcd.drawString("python tools/provision.py", SCREEN_W / 2, 156);
+
+    M5.Lcd.setTextSize(1);
+    M5.Lcd.setTextColor(COL_DIM, COL_BG);
+    M5.Lcd.drawString("WiFi + Claude + Kimi are set up in one go.", SCREEN_W / 2, 200);
+    M5.Lcd.drawString("Waiting for serial...", SCREEN_W / 2, 220);
+}
+
 // ── Kimi login screen ──────────────────────────────────────
 void uiKimiLogin(const char* userCode, const char* verifyUri) {
     M5.Lcd.fillRect(0, BODY_Y, SCREEN_W, BODY_H, COL_BG);

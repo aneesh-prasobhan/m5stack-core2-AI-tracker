@@ -7,6 +7,6 @@
 # Credentials — never commit these
 include/secrets.h
 
-# Kimi device-flow credentials (runtime-provisioned, never commit)
-.kimi-device-creds.json
+# Device provisioning credentials (never commit)
+.device-creds.json
 tools/__pycache__/

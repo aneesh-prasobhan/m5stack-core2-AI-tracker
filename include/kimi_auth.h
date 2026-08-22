@@ -39,6 +39,12 @@ const char* kimiDeviceId();
 // Wipe stored credentials (used by the on-screen "forget" path).
 void kimiLogout();
 
+// Store a refresh token pushed in over serial by tools/provision.py, clearing
+// any stale access token so the next fetch mints a fresh one under this
+// device's own identity. Kimi does not bind refresh tokens to the device id
+// (verified live), so a laptop-minted token refreshes cleanly here.
+bool kimiProvision(const char* refreshToken);
+
 // Step 1: ask auth.kimi.com for a user code.
 bool kimiStartDeviceAuth(KimiDeviceCode& out);
 

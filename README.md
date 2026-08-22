@@ -19,54 +19,52 @@ Both views auto-refresh every 2 minutes. Tap **SYNC** to force an update.
 
 - M5Stack Core2
 - WiFi network
-- A Claude OAuth access token
+- A Claude subscription (Pro/Max)
 - A Kimi For Coding subscription
+- Python 3 with `pyserial` (`pip install pyserial`)
 
 ## Build and flash
+
+No credentials in the firmware — everything is pushed over serial afterwards.
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/m5stack-core2-AI-tracker.git
 cd m5stack-core2-AI-tracker
-cp include/secrets.h.example include/secrets.h
-```
-
-Edit `include/secrets.h` and set:
-
-- `SECRET_WIFI_SSID` / `SECRET_WIFI_PASS` — your WiFi
-- `SECRET_CLAUDE_TOKEN` — see below
-
-```bash
 pio run -t upload
 ```
 
-## Getting your Claude token
+On first boot the device shows a setup screen asking for the provisioning script.
 
-The firmware needs an OAuth access token (`sk-ant-oat01-...`). If you use Claude
-Code, you already have one — it is stored after `claude login`:
+## Provisioning (one-time)
+
+With the device plugged in over USB:
 
 ```bash
-jq -r .claudeAiOauth.accessToken ~/.claude/.credentials.json
+pip install -r requirements.txt   # one time: pyserial + PySide6
+python tools/provision.py
 ```
 
-Copy that into `include/secrets.h` as `SECRET_CLAUDE_TOKEN`, then `pio run -t upload`.
+A small Qt app opens — it renders correctly and scales automatically on
+high-DPI displays. Enter your WiFi, tick the providers you have — skip either
+one if you don't use it — pick the serial port, and click
+**Connect & Provision**. Browser windows open for the selected logins, then
+WiFi credentials and the OAuth refresh tokens are pushed to the device over
+serial.
 
-> An API key (`sk-ant-api03-...`) will **not** work. Subscription usage is only
-> reported for OAuth tokens.
+The device stores everything in NVS and renews its own access tokens from then
+on. Nothing to re-flash, no tokens in the repo. The device login is independent
+and does not affect Claude Code or the Kimi CLI on your computer. Re-run the
+same app any time (e.g. after moving WiFi networks); stored logins are reused.
 
-> Access tokens last about 8 hours. When the display shows `auth_failed`, re-run
-> the command above and re-flash.
+Serial console commands (115200 baud): `STATUS`, `LOGOUT CLAUDE`, `LOGOUT KIMI`.
 
-## Setting up Kimi
+> An API key (`sk-ant-api03-...`) will **not** work for Claude. Subscription
+> usage is only reported for OAuth tokens.
 
-No secrets to paste. The device runs its own OAuth device flow.
+## Kimi login from the device (alternative)
 
-1. Flash and boot the device
-2. Tap **KIMI**
-3. The screen shows a URL and a short code
-4. Open the URL in your browser and enter the code
-5. The device stores its tokens and starts showing usage
-
-The tokens auto-refresh. The device identity is independent of any CLI tool on your computer.
+Instead of `--login-kimi` you can tap **KIMI** on an unprovisioned device: it
+shows a URL and a short code for the same OAuth device flow.
 
 ## Buttons
 
@@ -81,19 +79,23 @@ The tokens auto-refresh. The device identity is independent of any CLI tool on y
 ```
 include/
   config.h            constants, endpoints, layout
-  secrets.h.example   template for WiFi + Claude token
+  secrets.h.example   optional compile-time credential fallback
   api.h               data structures
+  claude_auth.h       Claude OAuth interface
   kimi_auth.h         Kimi OAuth interface
+  wifi_auth.h         WiFi credential store interface
   ui.h                display interface
 src/
-  main.cpp            setup, loop, button logic
+  main.cpp            setup, loop, buttons, serial provisioning
   api.cpp             HTTP calls
+  claude_auth.cpp     Claude token refresh + NVS store
   kimi_auth.cpp       Kimi device flow + token refresh
+  wifi_auth.cpp       WiFi credentials in NVS
   ui.cpp              screen drawing
   certs.cpp           TLS root CAs (generated)
 tools/
   gen_certs.sh        regenerate certs.cpp
-  kimi_device_login.py  host-side device-flow tester
+  provision.py        GUI provisioner (logins + WiFi/token push over serial)
 ```
 
 ## Regenerating TLS roots

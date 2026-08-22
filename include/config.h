@@ -31,6 +31,14 @@
 #define CLAUDE_ANTHROPIC_VERSION "2023-06-01"
 #define CLAUDE_PROBE_MODEL       "claude-haiku-4-5-20251001"
 
+// OAuth. The client id is the public Claude CLI application id (PKCE public
+// client, no client secret exists). The device never runs the browser login
+// itself; tools/provision.py does that once and pushes the refresh token.
+#define CLAUDE_OAUTH_TOKEN_ENDPOINT "https://api.anthropic.com/v1/oauth/token"
+#define CLAUDE_CLIENT_ID            "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
+// Access tokens live 8h; refresh an hour early so a poll never races expiry.
+#define CLAUDE_TOKEN_REFRESH_LEAD_S 3600
+
 // ── Kimi For Coding ─────────────────────────────────────────
 // Endpoints + client id are public constants of the Kimi CLI OAuth app
 // (oh-my-pi: packages/ai/src/registry/oauth/kimi.ts). They are NOT secrets:

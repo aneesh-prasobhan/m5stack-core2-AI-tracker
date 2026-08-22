@@ -82,6 +82,16 @@ void kimiLogout() {
     s_expiresEpoch = 0;
 }
 
+bool kimiProvision(const char* refreshToken) {
+    if (!refreshToken || strlen(refreshToken) < 16) return false;
+    loadFromNvs();
+    s_refresh = refreshToken;
+    s_access = "";
+    s_expiresEpoch = 0;
+    saveTokens();
+    return true;
+}
+
 // ── HTTP plumbing ──────────────────────────────────────────
 static void beginPost(HTTPClient& https, WiFiClientSecure& client,
                       const char* url) {

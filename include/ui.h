@@ -10,6 +10,7 @@ void uiInit();
 void uiShowSplash();
 void uiBootProgress(uint8_t pct, const char* msg);
 void uiError(const char* line1, const char* line2);
+void uiSetupScreen();
 
 // Dashboard
 void uiDashboard(const ClaudeUsage& claude, const KimiUsage& kimi,
