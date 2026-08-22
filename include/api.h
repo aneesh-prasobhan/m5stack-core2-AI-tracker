@@ -11,13 +11,10 @@ struct ClaudeUsage {
     char     error[64];
 };
 
-// Kimi For Coding subscription quota, from GET /coding/v1/usages.
-//
-// The API reports two windows:
-//   limits[0] -> rolling short window (duration/timeUnit, currently 300 min = 5h)
+// Kimi quota from GET /coding/v1/usages. Two windows:
+//   limits[0] -> rolling short window (currently 300 min = 5h)
 //   usage     -> overall subscription window (resets ~weekly)
-//
-// Counters arrive as JSON *strings* ("100", "34"), not numbers.
+// Counters arrive as JSON strings ("100", "34"), not numbers.
 struct KimiUsage {
     float    h5;              // short-window utilization %
     float    total;           // overall-window utilization %
@@ -33,5 +30,5 @@ struct KimiUsage {
 
 bool fetchClaudeUsage(const char* token, ClaudeUsage& out);
 
-// Uses the access token held by kimi_auth; refreshes it first if stale.
+// uses the token held by kimi_auth; refreshes it first if stale
 bool fetchKimiUsage(KimiUsage& out);

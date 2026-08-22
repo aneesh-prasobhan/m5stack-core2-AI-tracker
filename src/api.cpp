@@ -77,11 +77,10 @@ bool fetchClaudeUsage(const char* token, ClaudeUsage& out) {
     return true;
 }
 
-// Parse ISO-8601 "2026-08-21T19:34:41.180608Z" -> epoch seconds.
 static uint32_t parseIso8601(const char* s) {
     if (!s || !*s) return 0;
     struct tm t = {};
-    // sscanf is more forgiving than strptime on microsecond fractions.
+    // sscanf tolerates the microsecond fraction strptime chokes on
     int y, mo, d, h, mi, se;
     if (sscanf(s, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
     t.tm_year = y - 1900; t.tm_mon = mo - 1; t.tm_mday = d;
@@ -89,7 +88,7 @@ static uint32_t parseIso8601(const char* s) {
     return (uint32_t)mktime(&t);   // device clock is UTC via configTime(0,0)
 }
 
-// "34" or 34 -> int (API sends string counters)
+// API sends counters as JSON strings ("34"), not numbers
 static int toInt(JsonVariant v) {
     if (v.is<const char*>()) return atoi(v.as<const char*>());
     return v.as<int>();
@@ -132,7 +131,7 @@ bool fetchKimiUsage(KimiUsage& out) {
     Serial.printf("[KIMI] HTTP %d\n", code);
 
     if (code == 401) {
-        // Token rejected despite refresh — force one more refresh round.
+        // token rejected despite refresh — force one more round
         https.end();
         if (kimiEnsureAccessToken(true)) {
             if (!https.begin(client, KIMI_USAGES_ENDPOINT)) {
@@ -168,7 +167,7 @@ bool fetchKimiUsage(KimiUsage& out) {
         return false;
     }
 
-    // Short rolling window: limits[0]
+    // short rolling window
     JsonObject limit0 = doc["limits"][0];
     if (!limit0.isNull()) {
         JsonObject detail = limit0["detail"];
@@ -185,7 +184,7 @@ bool fetchKimiUsage(KimiUsage& out) {
         else if (strstr(unit, "DAY")) out.windowMinutes = dur * 1440;
     }
 
-    // Overall subscription window: usage
+    // overall subscription window
     JsonObject usage = doc["usage"];
     if (!usage.isNull()) {
         out.totalLimit = toInt(usage["limit"]);

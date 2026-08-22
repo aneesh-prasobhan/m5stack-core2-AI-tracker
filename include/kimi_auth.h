@@ -5,13 +5,12 @@
 
 // Kimi For Coding OAuth (RFC 8628 device authorization grant).
 //
-// The device runs its own device flow under its own X-Msh-Device-Id, so it
-// holds an INDEPENDENT credential lineage: refreshing here can never
-// invalidate the kimi-code login that the omp CLI keeps on your workstation.
+// The device runs its own device flow under its own X-Msh-Device-Id, so this
+// credential lineage is independent from any kimi-code CLI login.
 //
 // Kimi ROTATES the refresh token on every refresh (verified against the live
-// API). The new one must therefore be persisted immediately, or the device
-// locks itself out ~15 minutes later. kimiRefresh() does that write.
+// API). Persist the new one immediately or the device locks itself out
+// ~15 minutes later.
 
 struct KimiDeviceCode {
     char     userCode[32];      // shown on screen, typed by the user
@@ -36,13 +35,11 @@ bool kimiHasCredentials();
 // Stable per-device id (32 hex chars), generated once and kept in NVS.
 const char* kimiDeviceId();
 
-// Wipe stored credentials (used by the on-screen "forget" path).
 void kimiLogout();
 
-// Store a refresh token pushed in over serial by tools/provision.py, clearing
-// any stale access token so the next fetch mints a fresh one under this
-// device's own identity. Kimi does not bind refresh tokens to the device id
-// (verified live), so a laptop-minted token refreshes cleanly here.
+// Store a refresh token pushed over serial by tools/provision.py. Kimi does
+// not bind refresh tokens to the device id (verified live), so a
+// laptop-minted token refreshes cleanly here.
 bool kimiProvision(const char* refreshToken);
 
 // Step 1: ask auth.kimi.com for a user code.
@@ -51,9 +48,7 @@ bool kimiStartDeviceAuth(KimiDeviceCode& out);
 // Step 2: poll until the user approves. Stores access+refresh on success.
 KimiPollResult kimiPollDeviceAuth(const KimiDeviceCode& dc, char* errOut, size_t errLen);
 
-// Exchange the stored refresh token for a fresh access token, persisting the
-// rotated refresh token. Safe to call often; no-ops while the access token is
-// still valid unless `force` is set.
+// No-op while the access token is still valid, unless force.
 bool kimiEnsureAccessToken(bool force = false);
 
 // Current bearer token, or "" when unauthenticated.

@@ -2,7 +2,7 @@
 #include "config.h"
 #include <Arduino.h>
 
-// ── Palette (RGB565) ───────────────────────────────────────
+// RGB565
 #define COL_BG        0x0000  // black
 #define COL_HDR_BG    0x10A2  // near-black slate
 #define COL_CLAUDE    0xFD20  // amber
@@ -15,11 +15,10 @@
 #define COL_FAINT     0x39E7  // outline gray
 #define COL_BAR_BG    0x2124  // bar trough
 
-// Card origins. Two equal cards fill the body exactly.
+// two equal cards fill the body exactly
 #define CARD1_Y       BODY_Y
 #define CARD2_Y       (BODY_Y + CARD_H)
 
-// ── Helpers ────────────────────────────────────────────────
 static void drawBar(int x, int y, int w, int h, float pct, uint16_t color) {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
@@ -53,7 +52,6 @@ static void fmtAge(unsigned long lastFetchMs, char* buf, size_t len) {
     else               snprintf(buf, len, "%luh ago", s / 3600);
 }
 
-// A card: heading on the left, meta on the right, big value, progress bar.
 static void drawCard(int y0, const char* heading, uint16_t accent,
                      const char* value, uint16_t valueColor,
                      const char* meta, float barPct, uint16_t barColor) {
@@ -87,7 +85,6 @@ static void drawBodyError(const char* what, const char* detail) {
     M5.Lcd.drawString(detail, SCREEN_W / 2, BODY_Y + BODY_H / 2 + 14);
 }
 
-// ── Boot / transient screens ───────────────────────────────
 void uiInit() {
     M5.Lcd.fillScreen(COL_BG);
     M5.Lcd.setTextColor(COL_TEXT, COL_BG);
@@ -119,9 +116,7 @@ void uiError(const char* line1, const char* line2) {
     drawBodyError(line1, line2);
 }
 
-// ── Footer ─────────────────────────────────────────────────
-// Labels are short enough to leave >=9px horizontal margin inside each
-// BTN_W box, so they cannot run into each other.
+// labels are short enough to keep >=9px margin inside each BTN_W box
 static void drawFooterButton(int x, const char* label, bool active, uint16_t accent, bool flash) {
     uint16_t bg = flash ? COL_WARN : (active ? accent : COL_BG);
     uint16_t fg = flash ? COL_BG : (active ? COL_BG : COL_DIM);
@@ -159,7 +154,6 @@ void uiUnflashSyncButton(ActiveTab activeTab) {
     drawFooterButton(BTN_B_X, "SYNC", false, COL_TEXT, false);
 }
 
-// ── First-run setup screen (no WiFi configured anywhere) ───
 void uiSetupScreen() {
     M5.Lcd.fillScreen(COL_BG);
 
@@ -184,7 +178,6 @@ void uiSetupScreen() {
     M5.Lcd.drawString("Waiting for serial...", SCREEN_W / 2, 220);
 }
 
-// ── Kimi login screen ──────────────────────────────────────
 void uiKimiLogin(const char* userCode, const char* verifyUri) {
     M5.Lcd.fillRect(0, BODY_Y, SCREEN_W, BODY_H, COL_BG);
 
@@ -212,9 +205,8 @@ void uiKimiLogin(const char* userCode, const char* verifyUri) {
     M5.Lcd.drawString("Polling... tap any button to cancel", SCREEN_W / 2, BODY_Y + 155);
 }
 
-// ── Header ─────────────────────────────────────────────────
 static void drawHeaderStatus(unsigned long lastFetchMs, int rssi, uint8_t batPct) {
-    // Only ever repaint right of STATUS_X; the title lives left of it.
+    // repaint only right of STATUS_X; the title lives left of it
     M5.Lcd.fillRect(STATUS_X, 0, SCREEN_W - STATUS_X, HEADER_H - 2, COL_HDR_BG);
 
     char line[32], age[16];
@@ -240,7 +232,6 @@ static void drawHeader(unsigned long lastFetchMs, int rssi, uint8_t batPct,
 
     drawHeaderStatus(lastFetchMs, rssi, batPct);
 
-    // Accent underline reflects the active tab.
     uint16_t accent = (activeTab == ActiveTab::CLAUDE) ? COL_CLAUDE : COL_KIMI;
     M5.Lcd.fillRect(0, HEADER_H - 2, SCREEN_W, 2, accent);
 }
@@ -249,7 +240,6 @@ void uiDashboardStatus(unsigned long lastFetchMs, int rssi, uint8_t batPct) {
     drawHeaderStatus(lastFetchMs, rssi, batPct);
 }
 
-// ── Views ──────────────────────────────────────────────────
 static void drawClaudeView(const ClaudeUsage& u) {
     M5.Lcd.fillRect(0, BODY_Y, SCREEN_W, BODY_H, COL_BG);
 
@@ -283,7 +273,6 @@ static void drawKimiView(const KimiUsage& u) {
         return;
     }
 
-    // Tier badge in the header area of the first card
     M5.Lcd.setTextDatum(TR_DATUM);
     M5.Lcd.setTextSize(1);
     M5.Lcd.setTextColor(COL_KIMI, COL_BG);
@@ -291,7 +280,6 @@ static void drawKimiView(const KimiUsage& u) {
 
     char value[16], meta[32], reset[16];
 
-    // Short rolling window (e.g. 5h)
     char heading[16];
     if (u.windowMinutes >= 60 && u.windowMinutes % 60 == 0)
         snprintf(heading, sizeof(heading), "%dh WINDOW", u.windowMinutes / 60);
@@ -304,7 +292,6 @@ static void drawKimiView(const KimiUsage& u) {
     drawCard(CARD1_Y, heading, COL_KIMI, value, colorForPct(u.h5),
              meta, u.h5, colorForPct(u.h5));
 
-    // Used/limit sub-label under the bar
     M5.Lcd.setTextDatum(TL_DATUM);
     M5.Lcd.setTextSize(1);
     M5.Lcd.setTextColor(COL_DIM, COL_BG);
@@ -313,7 +300,6 @@ static void drawKimiView(const KimiUsage& u) {
 
     M5.Lcd.drawFastHLine(12, CARD2_Y, SCREEN_W - 24, COL_FAINT);
 
-    // Overall subscription window
     fmtCountdown(u.totalResetEpoch, reset, sizeof(reset));
     snprintf(value, sizeof(value), "%.1f%%", u.total);
     snprintf(meta, sizeof(meta), "resets %s", reset);
@@ -327,7 +313,6 @@ static void drawKimiView(const KimiUsage& u) {
     M5.Lcd.drawString(value, 12, CARD2_Y + 82);
 }
 
-// ── Dashboard ──────────────────────────────────────────────
 void uiDashboard(const ClaudeUsage& claude, const KimiUsage& kimi,
                  unsigned long lastFetchMs, int rssi, uint8_t batPct,
                  ActiveTab activeTab) {

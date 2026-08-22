@@ -7,19 +7,17 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-// NVS keys
 #define K_REFRESH   "k_refresh"
 #define K_ACCESS    "k_access"
-#define K_EXPIRES   "k_expires"     // epoch seconds
+#define K_EXPIRES   "k_expires"
 #define K_DEVICEID  "k_devid"
 
 static String s_access;
 static String s_refresh;
-static uint32_t s_expiresEpoch = 0;   // epoch seconds; 0 = unknown
+static uint32_t s_expiresEpoch = 0;   // 0 = unknown
 static String s_deviceId;
 static bool s_loaded = false;
 
-// ── persistence ────────────────────────────────────────────
 static void loadFromNvs() {
     if (s_loaded) return;
     s_loaded = true;
@@ -44,7 +42,7 @@ static void saveTokens() {
 const char* kimiDeviceId() {
     loadFromNvs();
     if (s_deviceId.length() == 0) {
-        // 32 hex chars from the eFuse MAC + random, stable across reboots.
+        // 32 hex chars from eFuse MAC + random, stable across reboots
         uint8_t mac[6];
         esp_efuse_mac_get_default(mac);
         uint8_t rnd[10];
@@ -92,7 +90,6 @@ bool kimiProvision(const char* refreshToken) {
     return true;
 }
 
-// ── HTTP plumbing ──────────────────────────────────────────
 static void beginPost(HTTPClient& https, WiFiClientSecure& client,
                       const char* url) {
     client.setCACert(CA_BUNDLE);
@@ -108,7 +105,7 @@ static void beginPost(HTTPClient& https, WiFiClientSecure& client,
     https.setTimeout(API_TIMEOUT_MS);
 }
 
-// Simple form encoder; values are token-safe (JWTs, codes) so minimal escaping.
+// values are token-safe (JWTs, codes) so only minimal escaping
 static String formBody(std::initializer_list<std::pair<const char*, String>> fields) {
     String body;
     bool first = true;
@@ -117,7 +114,6 @@ static String formBody(std::initializer_list<std::pair<const char*, String>> fie
         first = false;
         body += kv.first;
         body += '=';
-        // url-encode only the characters that can appear in these values
         String v = kv.second;
         v.replace("%", "%25");
         v.replace("+", "%2B");
@@ -128,7 +124,6 @@ static String formBody(std::initializer_list<std::pair<const char*, String>> fie
     return body;
 }
 
-// ── device flow ────────────────────────────────────────────
 bool kimiStartDeviceAuth(KimiDeviceCode& out) {
     memset(&out, 0, sizeof(out));
 
@@ -217,7 +212,6 @@ KimiPollResult kimiPollDeviceAuth(const KimiDeviceCode& dc, char* errOut, size_t
                ? KIMI_POLL_OK : KIMI_POLL_FAILED;
     }
 
-    // Error payload — check the code
     JsonDocument doc;
     if (deserializeJson(doc, payload)) {
         snprintf(errOut, errLen, "http_%d", code);
@@ -231,7 +225,6 @@ KimiPollResult kimiPollDeviceAuth(const KimiDeviceCode& dc, char* errOut, size_t
     return KIMI_POLL_FAILED;
 }
 
-// ── token refresh ──────────────────────────────────────────
 bool kimiEnsureAccessToken(bool force) {
     loadFromNvs();
     if (s_refresh.length() == 0) return false;
@@ -239,7 +232,7 @@ bool kimiEnsureAccessToken(bool force) {
     time_t now = time(nullptr);
     if (!force && s_access.length() > 0 &&
         s_expiresEpoch > (uint32_t)now + KIMI_TOKEN_REFRESH_LEAD_S) {
-        return true;  // still valid
+        return true;
     }
 
     WiFiClientSecure client;
@@ -259,7 +252,7 @@ bool kimiEnsureAccessToken(bool force) {
 
     if (code != 200) {
         Serial.printf("[KIMI-AUTH] refresh failed: HTTP %d\n", code);
-        // If the refresh token itself is dead, clear so we re-auth.
+        // refresh token itself is dead — clear it so we re-auth
         if (code == 400 || code == 401) {
             JsonDocument doc;
             deserializeJson(doc, payload);

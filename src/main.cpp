@@ -1,19 +1,7 @@
 /*
  * AI Tracker — Claude + Kimi usage monitor for M5Stack Core2
  *
- * Touch buttons:
- *   BtnA (left)   — Claude view
- *   BtnB (middle) — Force refresh (visual flash feedback)
- *   BtnC (right)  — Kimi view (starts device login if not authed)
- *
- * WiFi: SSID/password provisioned over serial into NVS; the optional
- *       compile-time SECRET_WIFI_SSID/PASS in secrets.h act as fallback.
- * Claude: provisioned once over serial by tools/provision.py; the refresh
- *         token lives in NVS and is exchanged ahead of the 8h expiry.
- * Kimi: provisioned over serial or via on-device authorization flow; tokens
- *       persist in NVS and auto-refresh (rotating refresh token).
- *
- * Serial provisioning protocol (115200 baud, one command per line):
+ * Serial provisioning (115200 baud, one command per line):
  *   WIFI <ssid>\t<pass>              -> OK WIFI | ERR wifi_rejected
  *   PROVISION CLAUDE <refresh_token> -> OK CLAUDE <ttl_sec> | ERR <reason>
  *   PROVISION KIMI <refresh_token>   -> OK KIMI | ERR <reason>
@@ -42,22 +30,19 @@ static unsigned long lastFetch = 0;
 static int         pollMs = DEFAULT_POLL_SEC * 1000;
 static bool        forceRefresh = true;
 
-// Kimi device-login state machine
 static KimiDeviceCode kimiDC;
 static bool           kimiLoginActive = false;
 static int            kimiPollIntervalMs = 5000;
 static unsigned long  kimiNextPollMs = 0;
 
-// Touch buttons — invisible hit zones; uiDrawButtonBar owns the pixels.
+// invisible hit zones; uiDrawButtonBar owns the pixels
 static Button* btnClaude;
 static Button* btnRefresh;
 static Button* btnKimi;
 
-// False while no WiFi credentials exist anywhere; loop() idles in the
-// provisioning screen instead of reboot-looping.
+// false while no WiFi creds exist; loop() idles on the provisioning screen
 static bool online = false;
 
-// ── WiFi ───────────────────────────────────────────────────
 static bool connectWiFi() {
     char ssid[33] = {};
     char pass[65] = {};
@@ -87,7 +72,6 @@ static void syncTime() {
     getLocalTime(&t, 5000);
 }
 
-// ── Fetch + draw ───────────────────────────────────────────
 static void refresh() {
     if (WiFi.status() != WL_CONNECTED) {
         connectWiFi();
@@ -113,7 +97,6 @@ static void refresh() {
                 WiFi.RSSI(), M5.Axp.GetBatteryLevel(), activeTab);
 }
 
-// ── Button callbacks ───────────────────────────────────────
 static void onClaudePress(Event& e) {
     activeTab = ActiveTab::CLAUDE;
     kimiLoginActive = false;
@@ -130,7 +113,6 @@ static void onKimiPress(Event& e) {
     activeTab = ActiveTab::KIMI;
 
     if (!kimiHasCredentials()) {
-        // Start the device-authorization flow
         if (kimiStartDeviceAuth(kimiDC)) {
             kimiLoginActive = true;
             kimiPollIntervalMs = kimiDC.interval * 1000;
@@ -138,7 +120,6 @@ static void onKimiPress(Event& e) {
             uiKimiLogin(kimiDC.userCode, kimiDC.verifyUri);
             return;
         }
-        // Failed to start — show error
         memset(&kimiUsage, 0, sizeof(kimiUsage));
         strlcpy(kimiUsage.error, kimiDC.error, sizeof(kimiUsage.error));
     }
@@ -147,7 +128,6 @@ static void onKimiPress(Event& e) {
                 WiFi.RSSI(), M5.Axp.GetBatteryLevel(), activeTab);
 }
 
-// ── Kimi device-login polling (non-blocking, in loop) ─────
 static void pollKimiLogin() {
     if (!kimiLoginActive || millis() < kimiNextPollMs) return;
     kimiNextPollMs = millis() + kimiPollIntervalMs;
@@ -174,11 +154,8 @@ static void pollKimiLogin() {
     }
 }
 
-// ── Serial provisioning ────────────────────────────────────
-// Read one full line, tolerating the inter-byte gaps that occur while the
-// USB-UART streams a long payload. readStringUntil() alone bails after the
-// Serial timeout mid-line, truncating long tokens (e.g. Kimi's ~705-char
-// refresh JWT), so we loop on bytes until a real newline.
+// readStringUntil() bails at the Serial timeout mid-line and truncates long
+// tokens (Kimi's refresh JWT is ~705 chars), so read bytes until a newline.
 static String readSerialLine() {
     String line;
     line.reserve(1024);
@@ -190,10 +167,9 @@ static String readSerialLine() {
             lastByte = millis();
             if (c == '\n') return line;
             if (c != '\r') line += c;
-            continue;  // drain the RX FIFO back-to-back; no delay while data flows
+            continue;
         }
-        // Only idle when the buffer is momentarily empty. A >150ms gap after
-        // data started means the line is done; the newline may have been lost.
+        // >150ms gap after data started: line is done, newline may be lost
         if (line.length() > 0 && millis() - lastByte > 150) return line;
         if (millis() - start > 5000 || line.length() > 2047) return line;
         delayMicroseconds(200);
@@ -252,12 +228,11 @@ static void handleSerialProvisioning() {
         return;
     }
 
-    // Chunked token transfer: a long refresh token is split into short lines
-    // that survive the USB-UART link intact. CLAUDE_BEGIN/KIMI_BEGIN declare
-    // the exact byte count; CLAUDE_CHUNK/KIMI_CHUNK carry fragments; the token
-    // is only stored once the received length matches the declared one.
+    // Chunked token transfer: long refresh tokens get cut by the USB-UART
+    // link as one line, so BEGIN declares the byte count and CHUNK carries
+    // fragments; store only when the received length matches.
     static String s_provBuf;
-    static int s_provExpected = -1;   // -1 = idle, else bytes still needed
+    static int s_provExpected = -1;   // -1 = idle
     static bool s_provIsClaude = false;
 
     static const char kClaudeBegin[] = "CLAUDE_BEGIN ";
@@ -318,8 +293,8 @@ static void handleSerialProvisioning() {
         token.trim();
         if (kimiProvision(token.c_str())) {
             Serial.println("OK KIMI");
-            // Kill any in-flight device login so its poll can't redraw the
-            // login screen or an error over the freshly provisioned state.
+            // kill any in-flight device login so its poll can't redraw
+            // over the freshly provisioned state
             kimiLoginActive = false;
             activeTab = ActiveTab::KIMI;
             forceRefresh = true;
@@ -344,10 +319,9 @@ static void handleSerialProvisioning() {
     Serial.println("ERR unknown_command");
 }
 
-// ── Setup ──────────────────────────────────────────────────
 void setup() {
     M5.begin(true, true, true, true);
-    M5.Axp.SetSpkEnable(0);  // mute speaker
+    M5.Axp.SetSpkEnable(0);
 
     Serial.setTimeout(200);
 
@@ -373,7 +347,7 @@ void setup() {
         syncTime();
     }
 
-    // Invisible touch zones — extend above the drawn boxes for fat fingers.
+    // hit zones extend above the drawn boxes for fat fingers
     btnClaude  = new Button(BTN_A_X, BTN_TOUCH_Y, BTN_W, BTN_TOUCH_H, false, "");
     btnRefresh = new Button(BTN_B_X, BTN_TOUCH_Y, BTN_W, BTN_TOUCH_H, false, "");
     btnKimi    = new Button(BTN_C_X, BTN_TOUCH_Y, BTN_W, BTN_TOUCH_H, false, "");
@@ -388,7 +362,6 @@ void setup() {
     }
 }
 
-// ── Loop ───────────────────────────────────────────────────
 void loop() {
     M5.update();
 
@@ -396,7 +369,6 @@ void loop() {
     pollKimiLogin();
 
     if (!online) {
-        // No WiFi credentials yet: wait for serial provisioning, then retry.
         static unsigned long lastRetry = 0;
         if (forceRefresh || millis() - lastRetry > 2000) {
             forceRefresh = false;
@@ -412,12 +384,11 @@ void loop() {
     }
 
     if (forceRefresh) {
-        // Don't let a serial line that's waiting for its reply starve behind
-        // a blocking HTTPS refresh — answer the command first, refresh after.
+        // answer a waiting serial command first; a blocking HTTPS refresh
+        // would starve its reply
         if (!Serial.available()) {
             forceRefresh = false;
             refresh();
-            // Clear the SYNC flash after refresh
             uiUnflashSyncButton(activeTab);
         }
     }
@@ -426,7 +397,6 @@ void loop() {
         refresh();
     }
 
-    // Refresh the header status readout only.
     static unsigned long lastClock = 0;
     if (millis() - lastClock > 10000) {
         uiDashboardStatus(lastFetch, WiFi.RSSI(), M5.Axp.GetBatteryLevel());

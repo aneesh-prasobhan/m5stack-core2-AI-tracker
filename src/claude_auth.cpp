@@ -10,10 +10,10 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-// NVS keys (kept short; NVS caps key names at 15 chars)
+// NVS caps key names at 15 chars
 #define C_REFRESH   "c_refresh"
 #define C_ACCESS    "c_access"
-#define C_EXPIRES   "c_expires"      // epoch seconds
+#define C_EXPIRES   "c_expires"
 
 static String   s_access;
 static String   s_refresh;
@@ -57,7 +57,7 @@ void claudeLogout() {
     s_expiresEpoch = 0;
 }
 
-// Anthropic's token endpoint speaks JSON, unlike Kimi's form-encoded one.
+// Anthropic's token endpoint speaks JSON, unlike Kimi's form-encoded one
 static bool postToken(const String& body, String& payloadOut, int& codeOut) {
     WiFiClientSecure client;
     client.setCACert(CA_BUNDLE);
@@ -93,8 +93,8 @@ static bool acceptTokenResponse(const String& payload) {
         return false;
     }
     s_access = access;
-    // Anthropic rotates the refresh token; persist the new one immediately.
-    // If the response omits it, the existing one stays valid.
+    // refresh token rotates on every use; persist immediately.
+    // If omitted from the response, the old one stays valid.
     if (refresh && refresh[0]) s_refresh = refresh;
     s_expiresEpoch = (uint32_t)time(nullptr) + (uint32_t)expiresIn;
     saveTokens();
@@ -114,8 +114,7 @@ bool claudeProvision(const char* refreshToken) {
     Serial.printf("[CLAUDE-AUTH] provisioned refresh token (%d chars)\n",
                   (int)strlen(refreshToken));
 
-    // Validate immediately so provisioning fails loudly rather than at the
-    // next poll.
+    // validate now so a bad token fails loudly, not at the next poll
     return claudeEnsureAccessToken(true);
 }
 
@@ -146,8 +145,8 @@ bool claudeEnsureAccessToken(bool force) {
 
     if (code != 200) {
         Serial.printf("[CLAUDE-AUTH] refresh failed: HTTP %d\n", code);
-        // A dead refresh token can never recover; clear it so the UI can say
-        // "needs provisioning" instead of retrying forever.
+        // a dead refresh token never recovers; clear it so the UI can say
+        // "needs provisioning" instead of retrying forever
         if (code == 400 || code == 401) {
             JsonDocument doc;
             deserializeJson(doc, payload);
@@ -167,8 +166,7 @@ const char* claudeAccessToken() {
     loadFromNvs();
     if (s_access.length() > 0) return s_access.c_str();
 #ifdef SECRET_CLAUDE_TOKEN
-    // Back-compat: devices flashed with a token in secrets.h keep working
-    // until they are provisioned.
+    // back-compat for devices flashed with a token in secrets.h
     return SECRET_CLAUDE_TOKEN;
 #else
     return "";

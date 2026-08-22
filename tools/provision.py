@@ -2,22 +2,13 @@
 """
 Graphical provisioner for the M5Stack Core2 AI tracker.
 
-Run it with no arguments:
-
     python tools/provision.py
 
-Fill in WiFi, tick the providers you have, click "Connect & Provision".
-Browser windows open for the selected logins; refresh tokens and WiFi
-credentials are then pushed to the device over serial, where they live in
-NVS. The device renews its own access tokens from then on.
+Pushes WiFi creds and both OAuth refresh tokens to the device over serial,
+where they live in NVS. Claude access tokens live ~8h and Kimi's 15 min; the
+rotating refresh tokens let the device keep itself logged in indefinitely.
 
-Why refresh tokens: Claude access tokens live ~8h and Kimi's 15 min; the
-rotating refresh tokens are what let the device keep itself logged in
-indefinitely without touching your Claude Code / Kimi CLI logins.
-
-GUI toolkit: PySide6 (Qt). Tk is unusable on Linux builds without
-fontconfig (falls back to a 10px bitmap font); Qt renders properly and
-auto-scales for high-DPI displays.
+PySide6 GUI: Tk is unusable on Linux without fontconfig (10px bitmap font).
 """
 
 import base64
@@ -38,9 +29,8 @@ import webbrowser
 
 print = functools.partial(print, flush=True)  # noqa: A001
 
-# Public OAuth client ids of the respective CLI apps. Not secrets: both are
-# public clients (PKCE / device flow) whose security boundary is the browser
-# consent step.
+# Public OAuth client ids of the CLI apps. Not secrets: both are public
+# clients (PKCE / device flow); the security boundary is the browser consent.
 CLAUDE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 CLAUDE_AUTHORIZE = "https://claude.ai/oauth/authorize"
 CLAUDE_TOKEN = "https://api.anthropic.com/v1/oauth/token"
@@ -58,8 +48,6 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CREDS_PATH = os.path.join(REPO_ROOT, ".device-creds.json")
 
 
-# ── Local credential store ─────────────────────────────────
-
 def load_creds():
     if not os.path.exists(CREDS_PATH):
         return {}
@@ -76,10 +64,8 @@ def save_creds(creds):
     try:
         os.chmod(CREDS_PATH, 0o600)
     except OSError:
-        pass  # Windows has no POSIX modes; ACLs handle it
+        pass  # no POSIX modes on Windows
 
-
-# ── HTTP helpers ───────────────────────────────────────────
 
 def post_json(url, payload):
     body = json.dumps(payload).encode()
@@ -130,8 +116,6 @@ def kimi_post_form(url, fields, did, retries=4):
     return 0, {"error": "network"}
 
 
-# ── Claude login (Authorization Code + PKCE) ───────────────
-
 def pkce_pair():
     verifier = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
     digest = hashlib.sha256(verifier.encode()).digest()
@@ -145,19 +129,17 @@ def run_claude_login(log, ask_code, timeout_s=600):
     If the automatic localhost callback times out, ask_code() is invoked so
     the user can paste the redirect URL/code manually.
     """
-    # Always a fresh PKCE pair + state. Reusing a persisted verifier is what
-    # produced Anthropic's "Invalid request format": a consumed challenge is
-    # rejected on the second use.
+    # fresh PKCE pair + state every run: a reused verifier is rejected with
+    # "Invalid request format" (consumed challenges can't be used twice)
     verifier, challenge = pkce_pair()
-    # The CLI uses a hex-only state; match it exactly.
+    # the CLI uses a hex-only state; match it
     state = secrets.token_hex(16)
     creds = load_creds()
     creds["claude_pending"] = {"verifier": verifier, "state": state}
     save_creds(creds)
 
-    # code=true is required by claude.ai's authorize endpoint (it's how the
-    # CLI selects the authorization-code flow). Omitting it yields the
-    # "Invalid request format" error after the user clicks Authorize.
+    # code=true selects the authorization-code flow at claude.ai; omitting it
+    # yields "Invalid request format" after Authorize
     qs = urllib.parse.urlencode({
         "code": "true",
         "client_id": CLAUDE_CLIENT_ID,
@@ -187,9 +169,8 @@ def run_claude_login(log, ask_code, timeout_s=600):
         def log_message(self, *a):
             pass
 
-    # localhost resolves to both 127.0.0.1 and ::1; browsers commonly try ::1
-    # first. Bind both so the post-authorize redirect is always caught (the
-    # reference CLI does the same). IPv6 may be unavailable -> optional.
+    # browsers commonly try ::1 first; bind both so the redirect is always
+    # caught. IPv6 may be unavailable -> optional.
     import socket
 
     class V6Server(http.server.HTTPServer):
@@ -260,8 +241,6 @@ def run_claude_login(log, ask_code, timeout_s=600):
     return tok["refresh_token"]
 
 
-# ── Kimi login (Device Authorization Grant) ────────────────
-
 def run_kimi_login(log, show_code, timeout_s=600):
     """Device flow. show_code(user_code, verify_uri) displays the code in the
     UI; returns the refresh token or None."""
@@ -318,15 +297,13 @@ def run_kimi_login(log, show_code, timeout_s=600):
     return None
 
 
-# ── Serial push ────────────────────────────────────────────
-
 def list_serial_ports():
     try:
         from serial.tools import list_ports
     except ImportError:
         return []
 
-    # Skip Linux's phantom motherboard UARTs; only real (usually USB) devices.
+    # skip Linux's phantom motherboard UARTs; only real (usually USB) devices
     def real(p):
         return p.vid is not None or not p.device.startswith("/dev/ttyS")
 
@@ -334,7 +311,7 @@ def list_serial_ports():
         text = " ".join(str(x or "") for x in
                         (p.description, p.product, p.manufacturer)).lower()
         s = 0
-        # CP210x (some Core2 batches) and CH340/CH9102 (others) USB-UARTs.
+        # CP210x (some Core2 batches) and CH340/CH9102 (others)
         if (p.vid, p.pid) in ((0x10C4, 0xEA60), (0x1A86, 0x55D4),
                               (0x1A86, 0x7523), (0x1A86, 0x5523)):
             s += 100
@@ -360,10 +337,9 @@ def push_to_device(jobs, port, log, baud=115200):
     """Send (command, payload, ok_prefix, timeout_s) jobs over serial.
 
     Opening the port asserts DTR/RTS, which resets the ESP32, so both lines
-    are dropped before open. The device logs to the same UART, so replies
-    are matched by prefix out of the interleaved stream. PROVISION jobs get
-    a longer timeout because the device does a blocking HTTPS token
-    validation before answering.
+    are dropped before open. The device logs to the same UART, so replies are
+    matched by prefix out of the interleaved stream. PROVISION jobs get a
+    longer timeout: the device validates the token over HTTPS before answering.
     """
     try:
         import serial
@@ -383,9 +359,8 @@ def push_to_device(jobs, port, log, baud=115200):
 
     def converse(command, want, timeout=8):
         data = (command + "\n").encode()
-        # The ESP32 drains its 256-byte RX FIFO in firmware; sending a long
-        # line in one burst overruns it mid-line. Feed it in 64-byte chunks
-        # with a short gap so the device can keep up.
+        # the ESP32's 256-byte RX FIFO overruns mid-line on one long burst;
+        # feed 64-byte chunks with a short gap
         for i in range(0, len(data), 64):
             ser.write(data[i:i + 64])
             ser.flush()
@@ -400,8 +375,7 @@ def push_to_device(jobs, port, log, baud=115200):
                 continue
             if any(line.startswith(p) for p in want):
                 return line
-            # Device diagnostic output (e.g. [KIMI-AUTH] refresh failed: HTTP 400)
-            # shares the UART; surface it so failures aren't opaque.
+            # device diagnostics share the UART; surface them
             if line.startswith("["):
                 log(f"[device-log] {line}")
         return None
@@ -421,8 +395,8 @@ def push_to_device(jobs, port, log, baud=115200):
 
         for command, payload, ok_prefix, timeout_s in jobs:
             if command.startswith("PROVISION "):
-                # Chunked transfer: long tokens get cut by the CH340 link when
-                # sent as one line, so declare the length and send short chunks.
+                # long tokens get cut by the CH340 link as one line;
+                # declare the length, send short chunks
                 prov = command.split()[1]  # CLAUDE or KIMI
                 r = converse(f"{prov}_BEGIN {len(payload)}", ("OK BEGIN", "ERR "),
                              timeout=timeout_s)
@@ -459,9 +433,8 @@ def push_to_device(jobs, port, log, baud=115200):
         if confirm:
             log(f"[device] {confirm}")
 
-        # Drain for a few seconds: provisioning set forceRefresh, so the device
-        # immediately validates each token over HTTPS and logs the result. This
-        # catches the real HTTP code when a refresh fails.
+        # provisioning set forceRefresh, so the device validates each token
+        # over HTTPS right away; watch the log for the real HTTP result
         log("[serial] watching device logs for 8s (token validation)...")
         drain_deadline = time.time() + 8
         while time.time() < drain_deadline:
@@ -475,8 +448,6 @@ def push_to_device(jobs, port, log, baud=115200):
         ser.close()
     return True
 
-
-# ── GUI (PySide6 / Qt) ─────────────────────────────────────
 
 def main():
     from PySide6.QtCore import QObject, Signal
@@ -606,7 +577,7 @@ def main():
 
     refresh_ports()
 
-    # Re-scan continuously so a Core2 plugged in after launch is picked up.
+    # re-scan so a Core2 plugged in after launch is picked up
     from PySide6.QtCore import QTimer
     port_timer = QTimer(win)
     port_timer.setInterval(1500)
@@ -660,8 +631,8 @@ def main():
             c = load_creds()
             c["wifi"] = {"ssid": ssid, "pass": pw}
 
-            # A stored refresh token may have been rotated away by an earlier
-            # device/script use. Validate before trusting it; drop if dead.
+            # a stored refresh token may have been rotated away by an earlier
+            # device/script use; validate before trusting it
             if want_claude and (c.get("claude") or {}).get("refresh"):
                 log("[claude] validating stored login...")
                 st, tok = post_json(CLAUDE_TOKEN, {
@@ -670,7 +641,7 @@ def main():
                     "refresh_token": c["claude"]["refresh"],
                 })
                 if st == 200 and tok.get("refresh_token"):
-                    # The validation itself rotated the token; keep the new one.
+                    # the validation itself rotated the token; keep the new one
                     c["claude"]["refresh"] = tok["refresh_token"]
                     c["claude"]["access"] = tok.get("access_token", "")
                     c["claude"]["expires"] = int(time.time()) + int(
