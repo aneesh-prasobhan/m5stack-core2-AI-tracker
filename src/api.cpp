@@ -193,6 +193,13 @@ bool fetchKimiUsage(KimiUsage& out) {
         if (out.totalLimit > 0) out.total = (float)out.totalUsed / out.totalLimit * 100.0f;
     }
 
+    // Temporary debug: dump the user object so we can see what the real
+    // membership/tier field is called when it isn't user.membership.level.
+    {
+        String uj;
+        serializeJson(doc["user"], uj);
+        Serial.printf("[KIMI] user=%s\n", uj.c_str());
+    }
     const char* tier = doc["user"]["membership"]["level"] | "UNKNOWN";
     stripLevelPrefix(tier, out.tier, sizeof(out.tier));
 

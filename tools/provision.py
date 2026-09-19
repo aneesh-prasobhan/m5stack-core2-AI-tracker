@@ -437,6 +437,7 @@ def push_to_device(jobs, port, log, baud=115200):
         # over HTTPS right away; watch the log for the real HTTP result
         log("[serial] watching device logs for 8s (token validation)...")
         drain_deadline = time.time() + 8
+        healthy = True
         while time.time() < drain_deadline:
             raw = ser.readline()
             if not raw:
@@ -444,8 +445,14 @@ def push_to_device(jobs, port, log, baud=115200):
             line = raw.decode("utf-8", "replace").strip()
             if line.startswith("["):
                 log(f"[device-log] {line}")
+                if ("refresh failed" in line or "invalid" in line
+                        or "logout" in line):
+                    healthy = False
     finally:
         ser.close()
+    if not healthy:
+        log("!! device rejected a token during validation — see [device-log] above")
+        return False
     return True
 
 
@@ -650,6 +657,28 @@ def main():
                 else:
                     log("[claude] stored login expired/rotated; re-login needed")
                     c.pop("claude", None)
+
+            # Kimi refresh tokens rotate too; validate the stored one before
+            # trusting it, and persist the rotated token the check returns.
+            if want_kimi and (c.get("kimi") or {}).get("refresh"):
+                log("[kimi] validating stored login...")
+                did = (c.get("kimi") or {}).get("device_id") or str(uuid.uuid4())
+                st, tok = kimi_post_form(KIMI_TOKEN, {
+                    "grant_type": "refresh_token",
+                    "refresh_token": c["kimi"]["refresh"],
+                    "client_id": KIMI_CLIENT_ID,
+                }, did)
+                if st == 200 and tok.get("refresh_token"):
+                    c["kimi"]["refresh"] = tok["refresh_token"]
+                    c["kimi"]["access"] = tok.get("access_token", "")
+                    c["kimi"]["expires"] = int(time.time()) + int(
+                        tok.get("expires_in", 900))
+                    c["kimi"]["device_id"] = did
+                    log("[kimi] stored login still valid")
+                else:
+                    log(f"[kimi] stored login expired/rotated; re-login needed "
+                        f"(HTTP {st} {tok.get('error', '')})")
+                    c.pop("kimi", None)
             save_creds(c)
 
             if want_claude and not (c.get("claude") or {}).get("refresh"):
