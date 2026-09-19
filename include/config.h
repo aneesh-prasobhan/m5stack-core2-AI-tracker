@@ -32,9 +32,9 @@
 #define CLAUDE_TOKEN_REFRESH_LEAD_S 3600
 
 // public constants of the Kimi CLI OAuth app, NOT secrets
-#define KIMI_OAUTH_DEVICE_ENDPOINT "https://auth.kimi.com/api/oauth/device_authorization"
-#define KIMI_OAUTH_TOKEN_ENDPOINT  "https://auth.kimi.com/api/oauth/token"
-#define KIMI_USAGES_ENDPOINT       "https://api.kimi.com/coding/v1/usages"
+#define KIMI_OAUTH_DEVICE_ENDPOINT "https://auth.kimi.ai/api/oauth/device_authorization"
+#define KIMI_OAUTH_TOKEN_ENDPOINT  "https://auth.kimi.ai/api/oauth/token"
+#define KIMI_USAGES_ENDPOINT       "https://api.kimi.ai/coding/v1/usages"
 #define KIMI_CLIENT_ID             "17e5f671-d194-4dfb-9706-5516cb48c098"
 
 // distinct device identity keeps this token lineage independent from any

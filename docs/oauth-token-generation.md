@@ -120,14 +120,14 @@ With headers:
 
 | Purpose              | URL                                                    |
 |----------------------|--------------------------------------------------------|
-| Device authorization | `https://auth.kimi.com/api/oauth/device_authorization` |
-| Token exchange/refresh | `https://auth.kimi.com/api/oauth/token`              |
-| User verification    | `https://www.kimi.com/code/authorize_device`           |
+| Device authorization | `https://auth.kimi.ai/api/oauth/device_authorization` |
+| Token exchange/refresh | `https://auth.kimi.ai/api/oauth/token`              |
+| User verification    | `https://www.kimi.ai/code/authorize_device`           |
 
 ### Login flow
 
 1. **Request device authorization** -- POST to
-   `https://auth.kimi.com/api/oauth/device_authorization`:
+   `https://auth.kimi.ai/api/oauth/device_authorization`:
    ```
    Content-Type: application/x-www-form-urlencoded
    client_id=17e5f671-d194-4dfb-9706-5516cb48c098
@@ -141,13 +141,13 @@ With headers:
 2. **Response** contains:
    - `user_code` -- short code to display (e.g. `ABCD-EFGH`)
    - `device_code` -- opaque code for polling
-   - `verification_uri` -- `https://www.kimi.com/code/authorize_device`
+   - `verification_uri` -- `https://www.kimi.ai/code/authorize_device`
    - `expires_in`, `interval`
 
-3. **User visits** `https://www.kimi.com/code/authorize_device?user_code=ABCD-EFGH`
+3. **User visits** `https://www.kimi.ai/code/authorize_device?user_code=ABCD-EFGH`
    and approves the device.
 
-4. **Poll for token** -- POST to `https://auth.kimi.com/api/oauth/token`:
+4. **Poll for token** -- POST to `https://auth.kimi.ai/api/oauth/token`:
    ```
    Content-Type: application/x-www-form-urlencoded
    client_id=17e5f671-d194-4dfb-9706-5516cb48c098&
@@ -166,7 +166,7 @@ With headers:
 
 ### Token refresh
 
-POST to `https://auth.kimi.com/api/oauth/token`:
+POST to `https://auth.kimi.ai/api/oauth/token`:
 ```
 Content-Type: application/x-www-form-urlencoded
 grant_type=refresh_token&

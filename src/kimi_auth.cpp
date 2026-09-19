@@ -161,7 +161,7 @@ bool kimiStartDeviceAuth(KimiDeviceCode& out) {
 
     strlcpy(out.userCode, userCode, sizeof(out.userCode));
     strlcpy(out.deviceCode, deviceCode, sizeof(out.deviceCode));
-    strlcpy(out.verifyUri, verify ? verify : "kimi.com/code", sizeof(out.verifyUri));
+    strlcpy(out.verifyUri, verify ? verify : "kimi.ai/code", sizeof(out.verifyUri));
     out.interval = interval;
     out.expiresAt = millis() + (uint32_t)expiresIn * 1000;
     out.ok = true;

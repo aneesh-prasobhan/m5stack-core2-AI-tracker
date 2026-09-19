@@ -42,7 +42,7 @@ void kimiLogout();
 // laptop-minted token refreshes cleanly here.
 bool kimiProvision(const char* refreshToken);
 
-// Step 1: ask auth.kimi.com for a user code.
+// Step 1: ask auth.kimi.ai for a user code.
 bool kimiStartDeviceAuth(KimiDeviceCode& out);
 
 // Step 2: poll until the user approves. Stores access+refresh on success.

@@ -40,8 +40,8 @@ SCOPES = ("org:create_api_key user:profile user:inference "
           "user:sessions:claude_code user:mcp_servers user:file_upload")
 
 KIMI_CLIENT_ID = "17e5f671-d194-4dfb-9706-5516cb48c098"
-KIMI_DEVICE_AUTH = "https://auth.kimi.com/api/oauth/device_authorization"
-KIMI_TOKEN = "https://auth.kimi.com/api/oauth/token"
+KIMI_DEVICE_AUTH = "https://auth.kimi.ai/api/oauth/device_authorization"
+KIMI_TOKEN = "https://auth.kimi.ai/api/oauth/token"
 KIMI_UA = "KimiCLI/1.0"
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -257,7 +257,7 @@ def run_kimi_login(log, show_code, timeout_s=600):
 
     user_code = data.get("user_code", "?")
     verify_uri = data.get("verification_uri_complete") or data.get(
-        "verification_uri", "https://www.kimi.com/code")
+        "verification_uri", "https://www.kimi.ai/code")
     interval = int(data.get("interval", 5))
     expires_in = int(data.get("expires_in", 600))
 
