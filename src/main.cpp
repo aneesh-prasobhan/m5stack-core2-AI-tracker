@@ -43,7 +43,8 @@ static Button* btnKimi;
 // false while no WiFi creds exist; loop() idles on the provisioning screen
 static bool online = false;
 
-static bool connectWiFi() {
+// yieldToSerial: bail on a pending serial command so stale credentials can be replaced
+static bool connectWiFi(bool yieldToSerial = false) {
     char ssid[33] = {};
     char pass[65] = {};
     const char* s = nullptr;
@@ -59,6 +60,7 @@ static bool connectWiFi() {
     WiFi.begin(s, p);
     int ticks = 0;
     while (WiFi.status() != WL_CONNECTED) {
+        if (yieldToSerial && Serial.available()) return false;
         ticks++;
         delay(500);
         if (ticks > WIFI_CONNECT_TIMEOUT_S * 2) return false;
@@ -330,17 +332,17 @@ void setup() {
     delay(1200);
 
     uiBootProgress(20, "Connecting WiFi...");
-    if (!connectWiFi()) {
+    if (!connectWiFi(true)) {
         const char* s;
         const char* p;
         if (!wifiHasCredentials() && !wifiStaticCredentials(&s, &p)) {
             uiSetupScreen();
-            online = false;
         } else {
+            // no restart: only loop() reads serial, restarting locked out new credentials
             uiError("WIFI FAILED", "Re-run tools/provision.py --push");
-            delay(5000);
-            ESP.restart();
+            forceRefresh = false;
         }
+        online = false;
     } else {
         online = true;
         uiBootProgress(50, "Syncing time...");
@@ -371,9 +373,12 @@ void loop() {
     if (!online) {
         static unsigned long lastRetry = 0;
         if (forceRefresh || millis() - lastRetry > 2000) {
+            // new credentials: don't yield, the token commands behind them need the network
+            // shortcut: an offline SYNC tap also blocks serial for one attempt, split the flag if it bites
+            bool fresh = forceRefresh;
             forceRefresh = false;
             lastRetry = millis();
-            if (connectWiFi()) {
+            if (connectWiFi(!fresh)) {
                 online = true;
                 syncTime();
                 forceRefresh = true;
