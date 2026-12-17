@@ -6,6 +6,7 @@
 
 # Credentials — never commit these
 include/secrets.h
+include/secrets_not_needed.ha
 
 # Device provisioning credentials (never commit)
 .device-creds.json
