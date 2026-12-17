@@ -193,15 +193,16 @@ bool fetchKimiUsage(KimiUsage& out) {
         if (out.totalLimit > 0) out.total = (float)out.totalUsed / out.totalLimit * 100.0f;
     }
 
-    // Temporary debug: dump the user object so we can see what the real
-    // membership/tier field is called when it isn't user.membership.level.
-    {
+    // membership is absent on some Kimi plans: no tier then, dump user to find the field
+    const char* lvl = doc["user"]["membership"]["level"];
+    if (lvl && lvl[0]) {
+        stripLevelPrefix(lvl, out.tier, sizeof(out.tier));
+    } else {
+        out.tier[0] = '\0';
         String uj;
         serializeJson(doc["user"], uj);
-        Serial.printf("[KIMI] user=%s\n", uj.c_str());
+        Serial.printf("[KIMI] no membership.level; user=%s\n", uj.c_str());
     }
-    const char* tier = doc["user"]["membership"]["level"] | "UNKNOWN";
-    stripLevelPrefix(tier, out.tier, sizeof(out.tier));
 
     Serial.printf("[KIMI] 5h=%d/%d total=%d/%d tier=%s\n",
                   out.h5Used, out.h5Limit, out.totalUsed, out.totalLimit, out.tier);
